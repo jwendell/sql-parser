@@ -4,25 +4,18 @@
 
 namespace hsql {
 
-  // Represents SQL Prepare statements.
-  // Example: PREPARE test FROM 'SELECT * FROM test WHERE a = ?;'
-  struct PrepareStatement : SQLStatement {
-    PrepareStatement(): SQLStatement(kStmtPrepare),
-                        name(nullptr),
-                        query(nullptr) {}
+// Represents SQL Prepare statements.
+// Example: PREPARE test FROM 'SELECT * FROM test WHERE a = ?;'
+struct PrepareStatement : SQLStatement {
+  PrepareStatement();
+  ~PrepareStatement() override;
 
-      virtual ~PrepareStatement() {
-          free(name);
-          free(query);
-      }
+  void tablesAccessed(TableAccessMap&) const override {}
 
-      void tablesAccessed(TableAccessMap&) const override {};
+  char* name;
 
-    char* name;
+  // The query that is supposed to be prepared.
+  char* query;
+};
 
-    // The query that is supposed to be prepared.
-    char* query;
-  };
-
-} // namsepace hsql
-
+}  // namespace hsql

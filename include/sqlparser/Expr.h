@@ -4,191 +4,238 @@
 #include <memory>
 #include <vector>
 #include "TableAccess.h"
+#include "ColumnType.h"
+
 namespace hsql {
 struct SelectStatement;
+struct OrderDescription;
 
 // Helper function used by the lexer.
 // TODO: move to more appropriate place.
 char* substr(const char* source, int from, int to);
 
 enum ExprType {
-    kExprLiteralFloat,
-    kExprLiteralString,
-    kExprLiteralInt,
-    kExprLiteralNull,
-    kExprStar,
-    kExprParameter,
-    kExprColumnRef,
-    kExprFunctionRef,
-    kExprOperator,
-    kExprSelect,
-    kExprHint,
-    kExprArray,
-    kExprArrayIndex,
-    kExprDatetimeField
+  kExprLiteralFloat,
+  kExprLiteralString,
+  kExprLiteralInt,
+  kExprLiteralNull,
+  kExprLiteralDate,
+  kExprLiteralInterval,
+  kExprStar,
+  kExprParameter,
+  kExprColumnRef,
+  kExprFunctionRef,
+  kExprOperator,
+  kExprSelect,
+  kExprHint,
+  kExprArray,
+  kExprArrayIndex,
+  kExprExtract,
+  kExprCast
 };
 
 // Operator types. These are important for expressions of type kExprOperator.
 enum OperatorType {
-    kOpNone,
+  kOpNone,
 
-    // Ternary operator
-    kOpBetween,
+  // Ternary operator
+  kOpBetween,
 
-    // n-nary special case
-    kOpCase,
-    kOpCaseListElement,  // `WHEN expr THEN expr`
+  // n-nary special case
+  kOpCase,
+  kOpCaseListElement,  // `WHEN expr THEN expr`
 
-    // Binary operators.
-    kOpPlus,
-    kOpMinus,
-    kOpAsterisk,
-    kOpSlash,
-    kOpPercentage,
-    kOpCaret,
+  // Binary operators.
+  kOpPlus,
+  kOpMinus,
+  kOpAsterisk,
+  kOpSlash,
+  kOpPercentage,
+  kOpCaret,
 
-    kOpEquals,
-    kOpNotEquals,
-    kOpLess,
-    kOpLessEq,
-    kOpGreater,
-    kOpGreaterEq,
-    kOpLike,
-    kOpNotLike,
-    kOpILike,
-    kOpAnd,
-    kOpOr,
-    kOpIn,
-    kOpConcat,
+  kOpEquals,
+  kOpNotEquals,
+  kOpLess,
+  kOpLessEq,
+  kOpGreater,
+  kOpGreaterEq,
+  kOpLike,
+  kOpNotLike,
+  kOpILike,
+  kOpAnd,
+  kOpOr,
+  kOpIn,
+  kOpConcat,
 
-    // Unary operators.
-    kOpNot,
-    kOpUnaryMinus,
-    kOpIsNull,
-    kOpExists
+  // Unary operators.
+  kOpNot,
+  kOpUnaryMinus,
+  kOpIsNull,
+  kOpExists
 };
 
 enum DatetimeField {
-    kDatetimeNone,
-    kDatetimeSecond,
-    kDatetimeMinute,
-    kDatetimeHour,
-    kDatetimeDay,
-    kDatetimeMonth,
-    kDatetimeYear,
+  kDatetimeNone,
+  kDatetimeSecond,
+  kDatetimeMinute,
+  kDatetimeHour,
+  kDatetimeDay,
+  kDatetimeMonth,
+  kDatetimeYear,
+};
+
+// Description of the frame clause within a window expression.
+enum FrameBoundType { kFollowing, kPreceding, kCurrentRow };
+struct FrameBound {
+  FrameBound(int64_t offset, FrameBoundType type, bool unbounded);
+
+  int64_t offset;
+  FrameBoundType type;
+  bool unbounded;
+};
+
+enum FrameType { kRange, kRows, kGroups };
+struct FrameDescription {
+  FrameDescription(FrameType type, FrameBound* start, FrameBound* end);
+  virtual ~FrameDescription();
+
+  FrameType type;
+  FrameBound* start;
+  FrameBound* end;
 };
 
 typedef struct Expr Expr;
 
+// Description of additional fields for a window expression.
+struct WindowDescription {
+  WindowDescription(std::vector<Expr*>* partitionList, std::vector<OrderDescription*>* orderList,
+                    FrameDescription* frameDescription);
+  virtual ~WindowDescription();
+
+  std::vector<Expr*>* partitionList;
+  std::vector<OrderDescription*>* orderList;
+  FrameDescription* frameDescription;
+};
+
 // Represents SQL expressions (i.e. literals, operators, column_refs).
 // TODO: When destructing a placeholder expression, we might need to alter the
 // placeholder_list.
-struct Expr :  public TableAccess {
-    Expr(ExprType type);
-    virtual ~Expr();
+struct Expr : public TableAccess {
+  Expr(ExprType type);
+  virtual ~Expr();
 
-    ExprType type;
+  ExprType type;
 
-    // TODO: Replace expressions by list.
-    Expr* expr;
-    Expr* expr2;
-    std::vector<Expr*>* exprList;
-    SelectStatement* select;
-    char* name;
-    char* table;
-    char* alias;
-    double fval;
-    int64_t ival;
-    int64_t ival2;
-    DatetimeField datetimeField;
-    bool isBoolLiteral;
+  // TODO: Replace expressions by list.
+  Expr* expr;
+  Expr* expr2;
+  std::vector<Expr*>* exprList;
+  SelectStatement* select;
+  char* name;
+  char* table;
+  char* schema;
+  char* alias;
+  double fval;
+  int64_t ival;
+  int64_t ival2;
+  DatetimeField datetimeField;
+  ColumnType columnType;
+  bool isBoolLiteral;
 
-    OperatorType opType;
-    bool distinct;
+  OperatorType opType;
+  bool distinct;
 
-    // TableAccess
-    void tablesAccessed(TableAccessMap& accessMap) const override;
+  WindowDescription* windowDescription;
 
-    // Convenience accessor methods.
+  // TableAccess
+  void tablesAccessed(TableAccessMap& accessMap) const override;
 
-    bool isType(ExprType exprType) const;
+  // Convenience accessor methods.
 
-    bool isLiteral() const;
+  bool isType(ExprType exprType) const;
 
-    bool hasAlias() const;
+  bool isLiteral() const;
 
-    bool hasTable() const;
+  bool hasAlias() const;
 
-    const char* getName() const;
+  bool hasTable() const;
 
-    // Static constructors.
+  const char* getName() const;
 
-    static Expr* make(ExprType type);
+  // Static constructors.
 
-    static Expr* makeOpUnary(OperatorType op, Expr* expr);
+  static Expr* make(ExprType type);
 
-    static Expr* makeOpBinary(Expr* expr1, OperatorType op, Expr* expr2);
+  static Expr* makeOpUnary(OperatorType op, Expr* expr);
 
-    static Expr* makeBetween(Expr* expr, Expr* left, Expr* right);
+  static Expr* makeOpBinary(Expr* expr1, OperatorType op, Expr* expr2);
 
-    static Expr* makeCaseList(Expr* caseListElement);
+  static Expr* makeBetween(Expr* expr, Expr* left, Expr* right);
 
-    static Expr* makeCaseListElement(Expr* when, Expr* then);
+  static Expr* makeCaseList(Expr* caseListElement);
 
-    static Expr* caseListAppend(Expr* caseList, Expr* caseListElement);
+  static Expr* makeCaseListElement(Expr* when, Expr* then);
 
-    static Expr* makeCase(Expr* expr, Expr* when, Expr* elseExpr);
+  static Expr* caseListAppend(Expr* caseList, Expr* caseListElement);
 
-    static Expr* makeLiteral(int64_t val);
+  static Expr* makeCase(Expr* expr, Expr* when, Expr* elseExpr);
 
-    static Expr* makeLiteral(double val);
+  static Expr* makeLiteral(int64_t val);
 
-    static Expr* makeLiteral(char* val);
+  static Expr* makeLiteral(double val);
 
-    static Expr* makeLiteral(bool val);
+  static Expr* makeLiteral(char* val);
 
-    static Expr* makeNullLiteral();
+  static Expr* makeLiteral(bool val);
 
-    static Expr* makeColumnRef(char* name);
+  static Expr* makeNullLiteral();
 
-    static Expr* makeColumnRef(char* table, char* name);
+  static Expr* makeDateLiteral(char* val);
 
-    static Expr* makeStar(void);
+  static Expr* makeIntervalLiteral(int64_t duration, DatetimeField unit);
 
-    static Expr* makeStar(char* table);
+  static Expr* makeColumnRef(char* name);
 
-    static Expr* makeFunctionRef(char* func_name, std::vector<Expr*>* exprList,
-                                 bool distinct);
+  static Expr* makeColumnRef(char* table, char* name);
 
-    static Expr* makeArray(std::vector<Expr*>* exprList);
+  static Expr* makeStar(void);
 
-    static Expr* makeArrayIndex(Expr* expr, int64_t index);
+  static Expr* makeStar(char* table);
 
-    static Expr* makeParameter(int id);
+  static Expr* makeFunctionRef(char* func_name, std::vector<Expr*>* exprList, bool distinct, WindowDescription* window);
 
-    static Expr* makeSelect(SelectStatement* select);
+  static Expr* makeFunctionRef(char* func_name, char* schema, std::vector<Expr*>* exprList, bool distinct, WindowDescription* window);
 
-    static Expr* makeExists(SelectStatement* select);
+  static Expr* makeArray(std::vector<Expr*>* exprList);
 
-    static Expr* makeInOperator(Expr* expr, std::vector<Expr*>* exprList);
+  static Expr* makeArrayIndex(Expr* expr, int64_t index);
 
-    static Expr* makeInOperator(Expr* expr, SelectStatement* select);
+  static Expr* makeParameter(int id);
 
-    static Expr* makeExtract(DatetimeField datetimeField1, Expr* expr);
+  static Expr* makeSelect(SelectStatement* select);
+
+  static Expr* makeExists(SelectStatement* select);
+
+  static Expr* makeInOperator(Expr* expr, std::vector<Expr*>* exprList);
+
+  static Expr* makeInOperator(Expr* expr, SelectStatement* select);
+
+  static Expr* makeExtract(DatetimeField datetimeField1, Expr* expr);
+
+  static Expr* makeCast(Expr* expr, ColumnType columnType);
 };
 
 // Zero initializes an Expr object and assigns it to a space in the heap
 // For Hyrise we still had to put in the explicit NULL constructor
 // http://www.ex-parrot.com/~chris/random/initialise.html
 // Unused
-#define ALLOC_EXPR(var, type)             \
-    Expr* var;                            \
-    do {                                  \
-        Expr zero = {type};               \
-        var = (Expr*)malloc(sizeof *var); \
-        *var = zero;                      \
-    } while (0);
+#define ALLOC_EXPR(var, type)         \
+  Expr* var;                          \
+  do {                                \
+    Expr zero = {type};               \
+    var = (Expr*)malloc(sizeof *var); \
+    *var = zero;                      \
+  } while (0);
 #undef ALLOC_EXPR
 
 }  // namespace hsql
-

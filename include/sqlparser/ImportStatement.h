@@ -1,28 +1,28 @@
 #pragma once
 
+#include "ImportExportOptions.h"
 #include "SQLStatement.h"
 
 namespace hsql {
-  enum ImportType {
-    kImportCSV,
-    kImportTbl, // Hyrise file format
-  };
 
-  // Represents SQL Import statements.
-  struct ImportStatement : SQLStatement {
-    ImportStatement(ImportType type);
-    virtual ~ImportStatement();
-      void tablesAccessed(TableAccessMap& accessMap) const override {
-        if (tableName != nullptr) {
-            TableAccess::addOperation(accessMap, tableName, schema, TableAccess::OpImport);
-        }
-      };
+// Represents SQL Import statements.
+struct ImportStatement : SQLStatement {
+  ImportStatement(ImportType type);
+  ~ImportStatement() override;
 
-    ImportType type;
-    char* filePath;
-    char* schema;
-    char* tableName;
-  };
+  void tablesAccessed(TableAccessMap& accessMap) const override {
+    if (tableName != nullptr) {
+      TableAccess::addOperation(accessMap, tableName, schema, TableAccess::OpImport);
+    }
+  }
 
-} // namespace hsql
+  ImportType type;
+  char* filePath;
+  char* schema;
+  char* tableName;
+  Expr* whereClause;
+  char* encoding;
+  CsvOptions* csv_options;
+};
 
+}  // namespace hsql

@@ -1,77 +1,135 @@
 #pragma once
 
-#include "SQLStatement.h"
 #include "Expr.h"
+#include "SQLStatement.h"
 #include "Table.h"
 
 namespace hsql {
-  enum OrderType {
-    kOrderAsc,
-    kOrderDesc
-  };
+enum OrderType { kOrderAsc, kOrderDesc };
+enum NullOrdering { Undefined, First, Last };
 
+enum SetType { kSetUnion, kSetIntersect, kSetExcept };
 
-  // Description of the order by clause within a select statement.
-  struct OrderDescription {
-    OrderDescription(OrderType type, Expr* expr);
-    virtual ~OrderDescription();
+enum RowLockMode { ForUpdate, ForNoKeyUpdate, ForShare, ForKeyShare };
+enum RowLockWaitPolicy { NoWait, SkipLocked, None };
 
-    OrderType type;
-    Expr* expr;
-  };
+// Description of the order by clause within a select statement.
+struct OrderDescription {
+  OrderDescription(OrderType type, Expr* expr, NullOrdering null_ordering);
+  virtual ~OrderDescription();
 
-  const int64_t kNoLimit = -1;
-  const int64_t kNoOffset = -1;
+  OrderType type;
+  Expr* expr;
+  NullOrdering null_ordering;
+};
 
-  // Description of the limit clause within a select statement.
-  struct LimitDescription {
-    LimitDescription(int64_t limit, int64_t offset);
+// Description of the limit clause within a select statement.
+struct LimitDescription {
+  LimitDescription(Expr* limit, Expr* offset);
+  virtual ~LimitDescription();
 
-    int64_t limit;
-    int64_t offset;
-  };
+  Expr* limit;
+  Expr* offset;
+};
 
-  // Description of the group-by clause within a select statement.
-  struct GroupByDescription {
-    GroupByDescription();
-    virtual ~GroupByDescription();
+// Description of the group-by clause within a select statement.
+struct GroupByDescription {
+  GroupByDescription();
+  virtual ~GroupByDescription();
 
-    std::vector<Expr*>* columns;
-    Expr* having;
-  };
+  std::vector<Expr*>* columns;
+  Expr* having;
+};
 
-  // Representation of a full SQL select statement.
-  // TODO: add union_order and union_limit.
-  struct SelectStatement : SQLStatement {
-    SelectStatement();
-    virtual ~SelectStatement();
-      void tablesAccessed(TableAccessMap& accessMap) const override {
-        if (fromTable != nullptr) {
-            fromTable->tablesAccessed(accessMap, TableAccess::OpSelect);
+struct WithDescription {
+  ~WithDescription();
+
+  char* alias;
+  SelectStatement* select;
+};
+
+struct SetOperation {
+  SetOperation();
+  virtual ~SetOperation();
+
+  SetType setType;
+  bool isAll;
+
+  SelectStatement* nestedSelectStatement;
+  std::vector<OrderDescription*>* resultOrder;
+  LimitDescription* resultLimit;
+};
+
+struct LockingClause {
+  RowLockMode rowLockMode;
+  RowLockWaitPolicy rowLockWaitPolicy;
+  std::vector<char*>* tables;
+};
+
+// Representation of a full SQL select statement.
+struct SelectStatement : SQLStatement {
+  SelectStatement();
+  ~SelectStatement() override;
+
+  void tablesAccessed(TableAccessMap& accessMap) const override {
+    if (fromTable != nullptr) {
+      fromTable->tablesAccessed(accessMap, TableAccess::OpSelect);
+    }
+    if (selectList != nullptr) {
+      for (Expr* expr : *selectList) {
+        if (expr != nullptr) {
+          expr->tablesAccessed(accessMap);
         }
-        if (selectList != nullptr) {
-          for (auto it = selectList->begin(); it != selectList->end(); ++it) {
-            (*it)->tablesAccessed(accessMap);
-          }
+      }
+    }
+    if (whereClause != nullptr) {
+      whereClause->tablesAccessed(accessMap);
+    }
+    if (setOperations != nullptr) {
+      for (SetOperation* setOp : *setOperations) {
+        if (setOp != nullptr && setOp->nestedSelectStatement != nullptr) {
+          setOp->nestedSelectStatement->tablesAccessed(accessMap);
         }
-        if (whereClause != nullptr) {
-          whereClause->tablesAccessed(accessMap);
-        }
-        if (unionSelect != nullptr) {
-          unionSelect->tablesAccessed(accessMap);
-        }
-      };
+      }
+    }
+  }
 
-    TableRef* fromTable;
-    bool selectDistinct;
-    std::vector<Expr*>* selectList;
-    Expr* whereClause;
-    GroupByDescription* groupBy;
+  TableRef* fromTable;
+  bool selectDistinct;
+  std::vector<Expr*>* selectList;
+  Expr* whereClause;
+  GroupByDescription* groupBy;
 
-    SelectStatement* unionSelect;
-    std::vector<OrderDescription*>* order;
-    LimitDescription* limit;
-  };
+  // Note that a SetOperation is always connected to a
+  // different SelectStatement. This statement can itself
+  // have SetOperation connections to other SelectStatements.
+  // To evaluate the operations in the correct order:
+  //    Iterate over the setOperations vector:
+  //      1. Fully evaluate the nestedSelectStatement within the SetOperation
+  //      2. Connect the original statement with the
+  //         evaluated nestedSelectStatement
+  //      3. Apply the resultOrder and the resultLimit
+  //      4. The result now functions as the the original statement
+  //         for the next iteration
+  //
+  // Example:
+  //
+  //   (SELECT * FROM students INTERSECT SELECT * FROM students_2) UNION SELECT * FROM students_3 ORDER BY grade ASC;
+  //
+  //   1. We evaluate `Select * FROM students`
+  //   2. Then we iterate over the setOperations vector
+  //   3. We evalute the nestedSelectStatement of the first entry, which is: `SELECT * FROM students_2`
+  //   4. We connect the result of 1. with the results of 3. using the setType, which is INTERSECT
+  //   5. We continue the iteration of the setOperations vector
+  //   6. We evaluate the new nestedSelectStatement which is: `SELECT * FROM students_3`
+  //   7. We apply a Union-Operation to connect the results of 4. and 6.
+  //   8. Finally, we apply the resultOrder of the last SetOperation (ORDER BY grade ASC)
+  std::vector<SetOperation*>* setOperations;
 
-} // namespace hsql
+  std::vector<OrderDescription*>* order;
+  std::vector<WithDescription*>* withDescriptions;
+  LimitDescription* limit;
+  std::vector<LockingClause*>* lockings;
+};
 
+}  // namespace hsql

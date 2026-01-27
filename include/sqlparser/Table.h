@@ -1,80 +1,71 @@
 #pragma once
 
-#include "Expr.h"
 #include <stdio.h>
 #include <vector>
+#include "Expr.h"
 
 namespace hsql {
 
-  struct SelectStatement;
-  struct JoinDefinition;
-  struct TableRef;
+struct SelectStatement;
+struct JoinDefinition;
+struct TableRef;
 
-  // Possible table reference types.
-  enum TableRefType {
-    kTableName,
-    kTableSelect,
-    kTableJoin,
-    kTableCrossProduct
-  };
+// Possible table reference types.
+enum TableRefType { kTableName, kTableSelect, kTableJoin, kTableCrossProduct };
 
-  struct TableName {
-    char* schema;
-    char* name;
-  };
+struct TableName {
+  char* schema;
+  char* name;
+};
 
-  struct Alias {
-    Alias(char* name, std::vector<char*>* columns = nullptr);
-    ~Alias();
+struct Alias {
+  Alias(char* name, std::vector<char*>* columns = nullptr);
+  ~Alias();
 
-    char* name;
-    std::vector<char*>* columns;
-  };
+  char* name;
+  std::vector<char*>* columns;
+};
 
-  // Holds reference to tables. Can be either table names or a select statement.
-  struct TableRef {
-    TableRef(TableRefType type);
-    virtual ~TableRef();
-      void tablesAccessed(TableAccessMap& accessMap, const std::string& op) const;
+// Holds reference to tables. Can be either table names or a select statement.
+struct TableRef {
+  TableRef(TableRefType type);
+  virtual ~TableRef();
 
-    TableRefType type;
+  void tablesAccessed(TableAccessMap& accessMap, const std::string& op) const;
 
-    char* schema;
-    char* name;
-    Alias* alias;
+  TableRefType type;
 
-    SelectStatement* select;
-    std::vector<TableRef*>* list;
-    JoinDefinition* join;
+  char* schema;
+  char* name;
+  Alias* alias;
 
-    // Returns true if a schema is set.
-    bool hasSchema() const;
+  SelectStatement* select;
+  std::vector<TableRef*>* list;
+  JoinDefinition* join;
 
-    // Returns the alias, if it is set. Otherwise the name.
-    const char* getName() const;
-  };
+  // Returns true if a schema is set.
+  bool hasSchema() const;
 
-  // Possible types of joins.
-  enum JoinType {
-    kJoinInner,
-    kJoinFull,
-    kJoinLeft,
-    kJoinRight,
-    kJoinCross,
-    kJoinNatural
-  };
+  // Returns the alias, if it is set. Otherwise the name.
+  const char* getName() const;
+};
 
-  // Definition of a join construct.
-  struct JoinDefinition {
-    JoinDefinition();
-    virtual ~JoinDefinition();
-      void tablesAccessed(TableAccessMap& accessMap, const std::string& op) const;
+// Possible types of joins.
+enum JoinType { kJoinInner, kJoinFull, kJoinLeft, kJoinRight, kJoinCross, kJoinNatural };
 
-    TableRef* left;
-    TableRef* right;
-    Expr* condition;
+// Definition of a join construct.
+struct JoinDefinition {
+  JoinDefinition();
+  virtual ~JoinDefinition();
 
-    JoinType type;
-  };
+  void tablesAccessed(TableAccessMap& accessMap, const std::string& op) const;
 
-} // namespace hsql
+  TableRef* left;
+  TableRef* right;
+  Expr* condition;
+  std::vector<char*>* namedColumns;
+
+  JoinType type;
+};
+
+}  // namespace hsql

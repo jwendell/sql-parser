@@ -1,78 +1,113 @@
 #pragma once
 
+#include "ColumnType.h"
 #include "SQLStatement.h"
 #include "TableAccess.h"
 #include "Database.h"
 
 #include <ostream>
+#include <unordered_set>
 
-// Note: Implementations of constructors and destructors can be found in statements.cpp.
 namespace hsql {
-  struct SelectStatement;
+struct SelectStatement;
 
-  enum class DataType {
-    UNKNOWN,
-    INT,
-    LONG,
-    FLOAT,
-    DOUBLE,
-    CHAR,
-    VARCHAR,
-    TEXT
-  };
+enum struct ConstraintType { ForeignKey, NotNull, Null, PrimaryKey, Unique };
+std::ostream& operator<<(std::ostream& os, const ConstraintType constraint_type);
 
-  // Represents the type of a column, e.g., FLOAT or VARCHAR(10)
-  struct ColumnType {
-    ColumnType() = default;
-    ColumnType(DataType data_type, int64_t length = 0);
-    DataType data_type;
-    int64_t length;  // Used for, e.g., VARCHAR(10)
-  };
+// Superclass for both TableConstraint and ColumnDefinition.
+struct TableElement {
+  virtual ~TableElement() = default;
+};
 
-  bool operator==(const ColumnType& lhs, const ColumnType& rhs);
-  bool operator!=(const ColumnType& lhs, const ColumnType& rhs);
-  std::ostream& operator<<(std::ostream&, const ColumnType&);
+// Represents definition of a table constraint.
+struct TableConstraint : TableElement {
+  TableConstraint(ConstraintType keyType, std::vector<char*>* columnNames);
 
-  // Represents definition of a table column
-  struct ColumnDefinition {
-    ColumnDefinition(char* name, ColumnType type, bool nullable);
-    virtual ~ColumnDefinition();
+  ~TableConstraint() override;
 
-    char* name;
-    ColumnType type;
-    bool nullable;
-  };
+  ConstraintType type;
+  std::vector<char*>* columnNames;
+};
 
-  enum CreateType {
-    kCreateTable,
-    kCreateTableFromTbl, // Hyrise file format
-    kCreateView,
-    kCreateDatabase
-  };
+// Table and columns referenced by foreign key constraint on table or column level.
+struct ReferencesSpecification {
+  ReferencesSpecification(char* schema, char* table, std::vector<char*>* columns);
+  ~ReferencesSpecification();
 
-  // Represents SQL Create statements.
-  // Example: "CREATE TABLE students (name TEXT, student_number INTEGER, city TEXT, grade DOUBLE)"
-  struct CreateStatement : SQLStatement {
-    CreateStatement(CreateType type);
-    virtual ~CreateStatement();
-    void tablesAccessed(TableAccessMap& accessMap) const override {
-      if (select != nullptr) {
-        select->tablesAccessed(accessMap);
-      }
-      if (tableName != nullptr) {
-          TableAccess::addOperation(accessMap, tableName, schema, TableAccess::OpCreate);
-      }
-    };
-    CreateType type;
-    bool temporary;   // default: false
-    bool ifNotExists; // default: false
-    char* filePath;   // default: nullptr
-    char* schema;     // default: nullptr
-    char* tableName;  // default: nullptr
-    std::vector<ColumnDefinition*>* columns; // default: nullptr
-    std::vector<char*>* viewColumns;
-    SelectStatement* select;
-  };
+  char* schema;
+  char* table;
+  std::vector<char*>* columns;
+};
 
-} // namespace hsql
+// Foreign key constraint on table level (when specified as table element).
+struct ForeignKeyConstraint : TableConstraint {
+  ForeignKeyConstraint(std::vector<char*>* columnNames, ReferencesSpecification* references);
+  ~ForeignKeyConstraint() override;
 
+  ReferencesSpecification* references;
+};
+
+// Represents definition of a table column
+struct ColumnDefinition : TableElement {
+  ColumnDefinition(char* name, ColumnType type, std::unordered_set<ConstraintType>* column_constraints,
+                   std::vector<ReferencesSpecification*>* references);
+  ~ColumnDefinition() override;
+
+  // By default, columns are nullable. However, we track if a column is explicitly requested to be nullable to
+  // notice conflicts with PRIMARY KEY table constraints.
+  bool trySetNullableExplicit();
+
+  std::unordered_set<ConstraintType>* column_constraints;
+  char* name;
+  ColumnType type;
+  bool nullable;
+  std::vector<ReferencesSpecification*>* references;
+};
+
+struct ColumnConstraints {
+  explicit ColumnConstraints();
+
+  std::unordered_set<ConstraintType>* constraints;
+  std::vector<ReferencesSpecification*>* references;
+};
+
+enum CreateType {
+  kCreateTable,
+  kCreateTableFromTbl,  // Hyrise file format
+  kCreateView,
+  kCreateIndex,
+  kCreateDatabase
+};
+
+// Represents SQL Create statements.
+// Example: "CREATE TABLE students (name TEXT, student_number INTEGER, city TEXT, grade DOUBLE)"
+struct CreateStatement : SQLStatement {
+  CreateStatement(CreateType type);
+  ~CreateStatement() override;
+
+  void setColumnDefsAndConstraints(std::vector<TableElement*>* tableElements);
+
+  void tablesAccessed(TableAccessMap& accessMap) const override {
+    if (select != nullptr) {
+      select->tablesAccessed(accessMap);
+    }
+    if (tableName != nullptr) {
+      TableAccess::addOperation(accessMap, tableName, schema, TableAccess::OpCreate);
+    }
+  }
+
+  CreateType type;
+  bool temporary;                                     // default: false
+  bool ifNotExists;                                   // default: false
+  char* filePath;                                     // default: nullptr
+  char* schema;                                       // default: nullptr
+  char* tableName;                                    // default: nullptr
+  char* indexName;                                    // default: nullptr
+  std::vector<char*>* indexColumns;                   // default: nullptr
+  std::vector<ColumnDefinition*>* columns;            // default: nullptr
+  std::vector<TableConstraint*>* tableConstraints;    // default: nullptr
+  std::vector<char*>* viewColumns;
+  SelectStatement* select;
+};
+
+}  // namespace hsql
