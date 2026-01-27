@@ -2,6 +2,7 @@
 
 #include "ColumnType.h"
 #include "SQLStatement.h"
+#include "SelectStatement.h"
 #include "TableAccess.h"
 #include "Database.h"
 
@@ -9,7 +10,6 @@
 #include <unordered_set>
 
 namespace hsql {
-struct SelectStatement;
 
 enum struct ConstraintType { ForeignKey, NotNull, Null, PrimaryKey, Unique };
 std::ostream& operator<<(std::ostream& os, const ConstraintType constraint_type);

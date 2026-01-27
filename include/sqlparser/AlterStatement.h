@@ -1,34 +1,43 @@
 #pragma once
 
 #include "SQLStatement.h"
-#include "SelectStatement.h"
 
 namespace hsql {
-  enum AlterType {
-    kAlterTable,
-    kAlterSchema,
-    kAlterDatabase
-  };
 
-  // Represents SQL Alter statements.
-  // Example: "ALTER TABLE students ADD column Id varchar (20)"
-  struct AlterStatement : SQLStatement {
-    AlterStatement(AlterType type);
-    virtual ~AlterStatement();
-      void tablesAccessed(TableAccessMap& accessMap) const override {
-        if (tableName != nullptr) {
-            TableAccess::addOperation(accessMap, tableName, schema, TableAccess::OpAlter);
-        }
-      };
+enum ActionType {
+  DropColumn,
+};
 
-    AlterType type;
-    bool dflt;    // default: false
-    bool equal;   // default: false
-    char* schema;
-    char* tableName;
-    Expr* charsetName;
-    ColumnDefinition* columns;
-  };
+struct AlterAction {
+  AlterAction(ActionType type);
+  ActionType type;
+  virtual ~AlterAction();
+};
 
-} // namsepace hsql
+struct DropColumnAction : AlterAction {
+  DropColumnAction(char* column_name);
+  char* columnName;
+  bool ifExists;
 
+  ~DropColumnAction() override;
+};
+
+// Represents SQL Alter Table statements.
+// Example "ALTER TABLE students DROP COLUMN name;"
+struct AlterStatement : SQLStatement {
+  AlterStatement(char* name, AlterAction* action);
+  ~AlterStatement() override;
+
+  void tablesAccessed(TableAccessMap& accessMap) const override {
+    if (name != nullptr) {
+      TableAccess::addOperation(accessMap, name, schema, TableAccess::OpAlter);
+    }
+  }
+
+  char* schema;
+  bool ifTableExists;
+  char* name;
+  AlterAction* action;
+};
+
+}  // namespace hsql

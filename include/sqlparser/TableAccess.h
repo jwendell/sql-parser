@@ -21,6 +21,7 @@ namespace hsql {
         const std::string OpDrop{"drop"};
         const std::string OpAlter{"alter"};
         const std::string OpImport{"import"};
+        const std::string OpExport{"export"};
 
         virtual void tablesAccessed(TableAccessMap &t) const = 0;
         static void addOperation(TableAccessMap &t, const char *table, const char *db, const std::string& op)  {

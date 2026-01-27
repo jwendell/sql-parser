@@ -1,5 +1,5 @@
-#include "CreateStatement.h"
-#include "SelectStatement.h"
+#include "../../include/sqlparser/CreateStatement.h"
+#include "../../include/sqlparser/SelectStatement.h"
 
 namespace hsql {
 
